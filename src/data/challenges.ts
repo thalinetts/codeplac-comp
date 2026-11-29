@@ -1,4 +1,4 @@
-export type Page = 'challenges' | 'submit'
+export type Page = 'challenges' | 'ranking' | 'submit' | 'login' | 'admin'
 
 export type Challenge = {
   id: string

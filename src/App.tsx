@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AuthProvider, useAuth } from './auth/AuthContext'
 import { CursorGlow } from './components/CursorGlow'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
@@ -7,10 +8,23 @@ import { ScrollEffects } from './components/ScrollEffects'
 import { challenges } from './data/challenges'
 import type { Page } from './data/challenges'
 import { useReducedMotion } from './hooks/useReducedMotion'
+import { AdminPage } from './pages/AdminPage'
 import { ChallengesPage } from './pages/ChallengesPage'
+import { LoginPage } from './pages/LoginPage'
+import { RankingPage } from './pages/RankingPage'
 import { SubmitPage } from './pages/SubmitPage'
 
 export default function App() {
+  return (
+    <AuthProvider>
+      <Shell />
+    </AuthProvider>
+  )
+}
+
+function Shell() {
+  const { session, logout } = useAuth()
+  const [loginRole, setLoginRole] = useState<'team' | 'admin'>('team')
   const [page, setPage] = useState<Page>('challenges') // página renderizada
   const [nav, setNav] = useState<Page>('challenges') // item destacado no menu
   const [leaving, setLeaving] = useState(false)
@@ -34,6 +48,16 @@ export default function App() {
       },
       reduced ? 0 : 240,
     )
+  }
+
+  function handleLogout() {
+    logout()
+    navigate('challenges')
+  }
+
+  function goLogin(role: 'team' | 'admin' = 'team') {
+    setLoginRole(role)
+    navigate('login')
   }
 
   function submitChallenge(id: string) {
@@ -77,13 +101,24 @@ export default function App() {
       <div className="ambient ambient-cyan" />
       <div className="ambient ambient-purple" />
       <NetworkBackdrop />
-      <Header page={nav} setPage={navigate} />
+      <Header page={nav} setPage={(next) => (next === 'login' ? goLogin() : navigate(next))} session={session} onLogout={handleLogout} />
       <div key={page} className={`page-view ${leaving ? 'leaving' : ''}`}>
-        {page === 'challenges' ? (
-          <ChallengesPage onSubmit={submitChallenge} />
-        ) : (
-          <SubmitPage initialChallenge={selectedChallenge} />
+        {page === 'challenges' && <ChallengesPage onSubmit={submitChallenge} />}
+        {page === 'ranking' && <RankingPage />}
+        {page === 'submit' && <SubmitPage initialChallenge={selectedChallenge} onNeedLogin={() => goLogin('team')} />}
+        {page === 'login' && (
+          <LoginPage
+            key={loginRole}
+            initialRole={loginRole}
+            onDone={(role) => navigate(role === 'admin' ? 'admin' : 'submit')}
+          />
         )}
+        {page === 'admin' &&
+          (session?.role === 'admin' ? (
+            <AdminPage session={session} />
+          ) : (
+            <LoginPage key="admin-gate" initialRole="admin" onDone={(role) => navigate(role === 'admin' ? 'admin' : 'submit')} />
+          ))}
       </div>
       <Footer />
     </div>

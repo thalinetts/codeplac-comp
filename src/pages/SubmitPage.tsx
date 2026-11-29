@@ -5,17 +5,50 @@ import { Burst } from '../components/Burst'
 import { PageIntro } from '../components/PageIntro'
 import { Reveal } from '../components/Reveal'
 import { challenges } from '../data/challenges'
-import { submitSolution } from '../services/submissions'
-import type { Language } from '../services/submissions'
+import { useAuth } from '../auth/AuthContext'
+import { api } from '../services/api'
+import type { Language, Session } from '../services/types'
 
 type Status = 'idle' | 'sending' | 'sent' | 'error'
 
-export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
+type TeamSession = Extract<Session, { role: 'team' }>
+
+/** Só equipes logadas podem enviar. */
+export function SubmitPage({
+  initialChallenge,
+  onNeedLogin,
+}: {
+  initialChallenge: string
+  onNeedLogin: () => void
+}) {
+  const { session } = useAuth()
+  if (session?.role === 'team') return <SubmitForm initialChallenge={initialChallenge} session={session} />
+  return (
+    <main>
+      <PageIntro
+        eyebrow="Área de submissão"
+        title="Submissão de código"
+        subtitle="Para enviar uma solução, entre com o nome da sua equipe e o código de acesso."
+      />
+      <div className="submission-card gate-card">
+        <p>
+          {session?.role === 'admin'
+            ? 'Você está logado como administrador. Para enviar código, entre como equipe.'
+            : 'Você precisa estar logado como equipe para enviar código.'}
+        </p>
+        <button className="primary-button" type="button" onClick={onNeedLogin}>
+          Entrar como equipe
+          <ArrowIcon />
+        </button>
+      </div>
+    </main>
+  )
+}
+
+function SubmitForm({ initialChallenge, session }: { initialChallenge: string; session: TeamSession }) {
   const [language, setLanguage] = useState<Language>('C')
   const [code, setCode] = useState('')
   const [fileName, setFileName] = useState('')
-  const [teamName, setTeamName] = useState('')
-  const [leaderName, setLeaderName] = useState('')
   const [challengeId, setChallengeId] = useState(initialChallenge)
   const [status, setStatus] = useState<Status>('idle')
   const [errorMessage, setErrorMessage] = useState('')
@@ -44,14 +77,7 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
     setStatus('sending')
     setErrorMessage('')
     try {
-      await submitSolution({
-        teamName: teamName.trim(),
-        leaderName: leaderName.trim(),
-        challengeId,
-        language,
-        code,
-        fileName: fileName || undefined,
-      })
+      await api.submitSolution(session, { challengeId, language, code, fileName: fileName || undefined })
       setStatus('sent')
       setBurst((value) => value + 1)
     } catch (error) {
@@ -80,26 +106,12 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
           </div>
           <div className="form-grid">
             <label>
-              <span>Nome da equipe</span>
-              <input
-                name="teamName"
-                required
-                autoComplete="off"
-                value={teamName}
-                onChange={(event) => setTeamName(event.target.value)}
-                placeholder="Ex.: Byte Force"
-              />
+              <span>Equipe</span>
+              <input value={session.teamName} readOnly className="readonly" />
             </label>
             <label>
-              <span>Nome do líder</span>
-              <input
-                name="leaderName"
-                required
-                autoComplete="name"
-                value={leaderName}
-                onChange={(event) => setLeaderName(event.target.value)}
-                placeholder="Nome completo"
-              />
+              <span>Líder</span>
+              <input value={session.leader} readOnly className="readonly" />
             </label>
             <label className="full-field">
               <span>Selecionar desafio</span>
@@ -241,7 +253,7 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
 
         <Reveal delay={60}>
           <div className="submit-row">
-            <p>Ao enviar, você confirma que o código é de autoria da sua equipe.</p>
+            <p>Ao enviar, você confirma que o código é de autoria da sua equipe. Vale o último envio de cada desafio.</p>
             <div className="submit-action">
               <button
                 className={`primary-button ${status === 'sending' ? 'is-sending' : ''}`}
