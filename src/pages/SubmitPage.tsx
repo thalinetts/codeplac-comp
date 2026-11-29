@@ -1,0 +1,288 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowIcon } from '../components/Icons'
+import { Burst } from '../components/Burst'
+import { PageIntro } from '../components/PageIntro'
+import { Reveal } from '../components/Reveal'
+import { challenges } from '../data/challenges'
+import { submitSolution } from '../services/submissions'
+import type { Language } from '../services/submissions'
+
+type Status = 'idle' | 'sending' | 'sent' | 'error'
+
+export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
+  const [language, setLanguage] = useState<Language>('C')
+  const [code, setCode] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [teamName, setTeamName] = useState('')
+  const [leaderName, setLeaderName] = useState('')
+  const [challengeId, setChallengeId] = useState(initialChallenge)
+  const [status, setStatus] = useState<Status>('idle')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [burst, setBurst] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const successRef = useRef<HTMLDivElement>(null)
+  const lineCount = Math.max(12, code.split('\n').length)
+  const lines = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount])
+
+  useEffect(() => {
+    if (status === 'sent') successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [status])
+
+  function handleFile(file?: File) {
+    if (!file) return
+    setFileName(file.name)
+    const reader = new FileReader()
+    reader.onload = () => setCode(String(reader.result ?? ''))
+    reader.readAsText(file)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (status === 'sending') return
+    setStatus('sending')
+    setErrorMessage('')
+    try {
+      await submitSolution({
+        teamName: teamName.trim(),
+        leaderName: leaderName.trim(),
+        challengeId,
+        language,
+        code,
+        fileName: fileName || undefined,
+      })
+      setStatus('sent')
+      setBurst((value) => value + 1)
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Não foi possível enviar. Tente novamente.',
+      )
+      setStatus('error')
+    }
+  }
+
+  return (
+    <main>
+      <PageIntro
+        eyebrow="Área de submissão"
+        title="Submissão de código"
+        subtitle="Preencha os dados da equipe, selecione o desafio e envie sua melhor solução."
+      />
+      <form className="submission-card" onSubmit={handleSubmit}>
+        <Reveal delay={260}>
+          <div className="form-heading">
+            <span>01</span>
+            <div>
+              <h2>Dados da equipe</h2>
+              <p>Identifique os responsáveis por esta submissão.</p>
+            </div>
+          </div>
+          <div className="form-grid">
+            <label>
+              <span>Nome da equipe</span>
+              <input
+                name="teamName"
+                required
+                autoComplete="off"
+                value={teamName}
+                onChange={(event) => setTeamName(event.target.value)}
+                placeholder="Ex.: Byte Force"
+              />
+            </label>
+            <label>
+              <span>Nome do líder</span>
+              <input
+                name="leaderName"
+                required
+                autoComplete="name"
+                value={leaderName}
+                onChange={(event) => setLeaderName(event.target.value)}
+                placeholder="Nome completo"
+              />
+            </label>
+            <label className="full-field">
+              <span>Selecionar desafio</span>
+              <div className="select-wrap">
+                <select
+                  name="challengeId"
+                  required
+                  value={challengeId}
+                  onChange={(event) => setChallengeId(event.target.value)}
+                >
+                  {challenges.map((challenge) => (
+                    <option key={challenge.id} value={challenge.id}>
+                      Desafio {challenge.number} — {challenge.title}
+                    </option>
+                  ))}
+                </select>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
+              </div>
+            </label>
+          </div>
+        </Reveal>
+
+        <div className="form-divider" />
+
+        <Reveal delay={80}>
+          <div className="form-heading">
+            <span>02</span>
+            <div>
+              <h2>Sua solução</h2>
+              <p>Selecione a linguagem e cole seu código-fonte.</p>
+            </div>
+          </div>
+          <fieldset className="language-field">
+            <legend>Linguagem</legend>
+            <div className="language-tabs">
+              {(['C', 'Java'] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={language === item ? 'selected' : ''}
+                  onClick={() => setLanguage(item)}
+                >
+                  <span>{item === 'C' ? 'C' : 'J'}</span>
+                  {item}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="code-label">
+            <span>Código-fonte</span>
+            <div className="code-editor">
+              <div className="editor-bar">
+                <span>
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <strong key={language} className="swap">
+                  solucao.{language === 'C' ? 'c' : 'java'}
+                </strong>
+                <em key={`${language}-tag`} className="swap">
+                  {language}
+                </em>
+              </div>
+              <div className="editor-body">
+                <div className="line-numbers" aria-hidden="true">
+                  {lines.map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+                <textarea
+                  required
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  spellCheck={false}
+                  aria-label="Código-fonte"
+                  placeholder={
+                    language === 'C'
+                      ? '#include <stdio.h>\n\nint main() {\n  // Escreva sua solução aqui\n  return 0;\n}'
+                      : 'public class Main {\n  public static void main(String[] args) {\n    // Escreva sua solução aqui\n  }\n}'
+                  }
+                />
+              </div>
+            </div>
+          </label>
+          <div
+            className={`upload-zone ${dragging ? 'dragging' : ''} ${fileName ? 'has-file' : ''}`}
+            role="button"
+            tabIndex={0}
+            onClick={() => fileInput.current?.click()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                fileInput.current?.click()
+              }
+            }}
+            onDragEnter={() => setDragging(true)}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              handleFile(event.dataTransfer.files[0])
+            }}
+          >
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".c,.java"
+              onChange={(event) => handleFile(event.target.files?.[0])}
+            />
+            <div className="upload-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4M8 8l4-4 4 4M5 14v5h14v-5" />
+              </svg>
+            </div>
+            <div>
+              <strong key={fileName} className="swap">
+                {fileName || 'Prefere enviar um arquivo?'}
+              </strong>
+              <p>
+                {fileName
+                  ? 'Arquivo carregado. Clique para substituir.'
+                  : dragging
+                    ? 'Solte o arquivo aqui'
+                    : 'Arraste ou clique para selecionar um .c ou .java'}
+              </p>
+            </div>
+            <span className="optional">Opcional</span>
+          </div>
+        </Reveal>
+
+        <Reveal delay={60}>
+          <div className="submit-row">
+            <p>Ao enviar, você confirma que o código é de autoria da sua equipe.</p>
+            <div className="submit-action">
+              <button
+                className={`primary-button ${status === 'sending' ? 'is-sending' : ''}`}
+                type="submit"
+                disabled={status === 'sending'}
+              >
+                {status === 'sending' ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" />
+                    Enviando…
+                  </>
+                ) : (
+                  <>
+                    Enviar código
+                    <ArrowIcon />
+                  </>
+                )}
+              </button>
+              <Burst trigger={burst} />
+            </div>
+          </div>
+        </Reveal>
+
+        {status === 'error' && (
+          <div className="error-message" role="alert">
+            <span>!</span>
+            {errorMessage}
+          </div>
+        )}
+
+        {status === 'sent' && (
+          <div ref={successRef} className="success-message" role="status">
+            <span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            </span>
+            Código enviado com sucesso. Boa sorte na competição!
+          </div>
+        )}
+      </form>
+    </main>
+  )
+}

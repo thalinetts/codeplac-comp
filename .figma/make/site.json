@@ -1,0 +1,10 @@
+{
+  "description": "Plataforma de competição de programação para equipes explorarem desafios e enviarem soluções em C ou Java com código-fonte e dados da equipe.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
