@@ -6,7 +6,7 @@ import { api } from '../../services/api'
 import { EVALUATORS_REQUIRED, MAX_SCORE, average } from '../../services/ranking'
 import type { Session, Submission, Team } from '../../services/types'
 
-type Admin = Extract<Session, { role: 'admin' }>
+type Admin = Session
 
 const challengeLabel = (id: string) => {
   const c = challenges.find((item) => item.id === id)

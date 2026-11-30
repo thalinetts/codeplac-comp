@@ -1,51 +1,47 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../services/api'
 import type { Session } from '../services/types'
 
-const KEY = 'codeplac:session'
-
 type AuthValue = {
   session: Session | null
-  loginTeam: (name: string, accessCode: string) => Promise<Session>
-  loginAdmin: (username: string, password: string) => Promise<Session>
-  logout: () => void
+  /** false enquanto confere se há uma sessão salva de avaliador. */
+  ready: boolean
+  loginAdmin: (email: string, password: string) => Promise<Session>
+  logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
 
-function readStored(): Session | null {
-  try {
-    const raw = sessionStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as Session) : null
-  } catch {
-    return null
-  }
-}
-
+/** Só os avaliadores fazem login. As equipes enviam código sem conta. */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(readStored)
+  const [session, setSession] = useState<Session | null>(null)
+  const [ready, setReady] = useState(false)
 
-  const store = useCallback((next: Session | null) => {
-    setSession(next)
-    try {
-      if (next) sessionStorage.setItem(KEY, JSON.stringify(next))
-      else sessionStorage.removeItem(KEY)
-    } catch {
-      /* armazenamento indisponível: a sessão vale só até recarregar */
+  useEffect(() => {
+    let alive = true
+    void api.restoreSession().then((restored) => {
+      if (!alive) return
+      setSession(restored)
+      setReady(true)
+    })
+    return () => {
+      alive = false
     }
+  }, [])
+
+  const loginAdmin = useCallback(async (email: string, password: string) => {
+    const next = await api.loginAdmin(email, password)
+    setSession(next)
     return next
   }, [])
 
-  const value = useMemo<AuthValue>(
-    () => ({
-      session,
-      loginTeam: async (name, code) => store(await api.loginTeam(name, code)) as Session,
-      loginAdmin: async (user, pass) => store(await api.loginAdmin(user, pass)) as Session,
-      logout: () => void store(null),
-    }),
-    [session, store],
-  )
+  const logout = useCallback(async () => {
+    setSession(null)
+    await api.logout()
+  }, [])
+
+  const value = useMemo<AuthValue>(() => ({ session, ready, loginAdmin, logout }), [session, ready, loginAdmin, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

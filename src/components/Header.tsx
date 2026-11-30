@@ -17,11 +17,10 @@ export function Header({
   const items: { page: Page; label: string }[] = [
     { page: 'challenges', label: 'Desafios' },
     { page: 'ranking', label: 'Ranking' },
-    session?.role === 'admin'
-      ? { page: 'admin', label: 'Painel' }
-      : { page: 'submit', label: 'Enviar código' },
+    { page: 'submit', label: 'Enviar código' },
+    ...(session ? [{ page: 'admin' as Page, label: 'Painel' }] : []),
   ]
-  const userName = session ? (session.role === 'team' ? session.teamName : session.name) : null
+  const userName = session?.name ?? null
 
   return (
     <header className="site-header">

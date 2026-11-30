@@ -23,8 +23,7 @@ export default function App() {
 }
 
 function Shell() {
-  const { session, logout } = useAuth()
-  const [loginRole, setLoginRole] = useState<'team' | 'admin'>('team')
+  const { session, ready, logout } = useAuth()
   const [page, setPage] = useState<Page>('challenges') // página renderizada
   const [nav, setNav] = useState<Page>('challenges') // item destacado no menu
   const [leaving, setLeaving] = useState(false)
@@ -51,13 +50,8 @@ function Shell() {
   }
 
   function handleLogout() {
-    logout()
+    void logout()
     navigate('challenges')
-  }
-
-  function goLogin(role: 'team' | 'admin' = 'team') {
-    setLoginRole(role)
-    navigate('login')
   }
 
   function submitChallenge(id: string) {
@@ -101,24 +95,18 @@ function Shell() {
       <div className="ambient ambient-cyan" />
       <div className="ambient ambient-purple" />
       <NetworkBackdrop />
-      <Header page={nav} setPage={(next) => (next === 'login' ? goLogin() : navigate(next))} session={session} onLogout={handleLogout} />
+      <Header page={nav} setPage={navigate} session={session} onLogout={handleLogout} />
       <div key={page} className={`page-view ${leaving ? 'leaving' : ''}`}>
         {page === 'challenges' && <ChallengesPage onSubmit={submitChallenge} />}
         {page === 'ranking' && <RankingPage />}
-        {page === 'submit' && <SubmitPage initialChallenge={selectedChallenge} onNeedLogin={() => goLogin('team')} />}
-        {page === 'login' && (
-          <LoginPage
-            key={loginRole}
-            initialRole={loginRole}
-            onDone={(role) => navigate(role === 'admin' ? 'admin' : 'submit')}
-          />
-        )}
+        {page === 'submit' && <SubmitPage initialChallenge={selectedChallenge} />}
+        {page === 'login' && <LoginPage onDone={() => navigate('admin')} />}
         {page === 'admin' &&
-          (session?.role === 'admin' ? (
+          (session ? (
             <AdminPage session={session} />
-          ) : (
-            <LoginPage key="admin-gate" initialRole="admin" onDone={(role) => navigate(role === 'admin' ? 'admin' : 'submit')} />
-          ))}
+          ) : ready ? (
+            <LoginPage key="admin-gate" onDone={() => navigate('admin')} />
+          ) : null)}
       </div>
       <Footer />
     </div>

@@ -17,14 +17,15 @@ export function TeamsPanel({
 }) {
   const [name, setName] = useState('')
   const [leader, setLeader] = useState('')
+  const [editing, setEditing] = useState<Team | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [issued, setIssued] = useState<{ team: string; code: string } | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [notice, setNotice] = useState('')
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       await action()
       onChanged()
@@ -35,40 +36,69 @@ export function TeamsPanel({
     }
   }
 
-  function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void run(async () => {
-      const created = await api.createTeam(session, { name, leader })
-      setIssued({ team: created.team.name, code: created.accessCode })
-      setCopied(false)
-      setName('')
-      setLeader('')
-    })
+  function resetForm() {
+    setEditing(null)
+    setName('')
+    setLeader('')
   }
 
-  function copy(code: string) {
-    void navigator.clipboard?.writeText(code).then(() => setCopied(true))
+  function startEdit(team: Team) {
+    setEditing(team)
+    setName(team.name)
+    setLeader(team.leader)
+    setError('')
+    setNotice('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void run(async () => {
+      if (editing) {
+        const team = await api.updateTeam(session, editing.id, { name, leader })
+        setNotice(`Equipe ${team.name} atualizada.`)
+      } else {
+        const team = await api.createTeam(session, { name, leader })
+        setNotice(`Equipe ${team.name} cadastrada. Para enviar código, ela escolhe o nome na lista e digita: ${team.leader}.`)
+      }
+      resetForm()
+    })
   }
 
   return (
     <div className="admin-stack">
-      <form className="panel" onSubmit={handleCreate}>
-        <h2>Cadastrar equipe</h2>
-        <p className="panel-sub">Depois de cadastrar, entregue à equipe o código de acesso gerado.</p>
+      <form className="panel" onSubmit={handleSubmit}>
+        <h2>{editing ? `Editar equipe ${editing.name}` : 'Cadastrar equipe'}</h2>
+        <p className="panel-sub">
+          O nome completo do líder funciona como a senha da equipe: no envio de código ela escolhe o nome na lista e digita o
+          nome do líder (sem diferenciar acentos nem maiúsculas). Não divulgue os nomes dos líderes.
+        </p>
         <div className="form-grid">
           <label>
             <span>Nome da equipe</span>
             <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Byte Force" autoComplete="off" />
           </label>
           <label>
-            <span>Nome do líder</span>
-            <input required value={leader} onChange={(e) => setLeader(e.target.value)} placeholder="Nome completo" autoComplete="off" />
+            <span>Nome completo do líder</span>
+            <input
+              required
+              minLength={3}
+              value={leader}
+              onChange={(e) => setLeader(e.target.value)}
+              placeholder="Ex.: Ana Beatriz Souza"
+              autoComplete="off"
+            />
           </label>
         </div>
         <div className="panel-actions">
           <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? 'Salvando…' : 'Cadastrar equipe'}
+            {busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Cadastrar equipe'}
           </button>
+          {editing && (
+            <button className="outline-button" type="button" disabled={busy} onClick={resetForm}>
+              Cancelar
+            </button>
+          )}
         </div>
       </form>
 
@@ -79,16 +109,14 @@ export function TeamsPanel({
         </div>
       )}
 
-      {issued && (
-        <div className="issued-box" role="status">
-          <div>
-            <small>Código de acesso da equipe {issued.team}</small>
-            <strong>{issued.code}</strong>
-            <p>Anote agora: ele não será mostrado de novo. Se perder, gere um novo código na lista abaixo.</p>
-          </div>
-          <button type="button" className="outline-button" onClick={() => copy(issued.code)}>
-            {copied ? 'Copiado!' : 'Copiar código'}
-          </button>
+      {notice && (
+        <div className="success-message" role="status">
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </span>
+          {notice}
         </div>
       )}
 
@@ -116,20 +144,8 @@ export function TeamsPanel({
                     <td>{submissions.filter((s) => s.teamId === team.id).length}</td>
                     <td>{formatDate(team.createdAt)}</td>
                     <td className="row-actions">
-                      <button
-                        type="button"
-                        className="mini-button"
-                        disabled={busy}
-                        onClick={() =>
-                          window.confirm(`Gerar um novo código para ${team.name}? O código antigo deixa de funcionar.`) &&
-                          void run(async () => {
-                            const { accessCode } = await api.resetTeamCode(session, team.id)
-                            setIssued({ team: team.name, code: accessCode })
-                            setCopied(false)
-                          })
-                        }
-                      >
-                        Novo código
+                      <button type="button" className="mini-button" disabled={busy} onClick={() => startEdit(team)}>
+                        Editar
                       </button>
                       <button
                         type="button"
@@ -137,7 +153,10 @@ export function TeamsPanel({
                         disabled={busy}
                         onClick={() =>
                           window.confirm(`Excluir a equipe ${team.name} e todos os envios dela? Isso não pode ser desfeito.`) &&
-                          void run(() => api.deleteTeam(session, team.id))
+                          void run(async () => {
+                            await api.deleteTeam(session, team.id)
+                            if (editing?.id === team.id) resetForm()
+                          })
                         }
                       >
                         Excluir

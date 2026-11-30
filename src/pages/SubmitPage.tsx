@@ -5,47 +5,17 @@ import { Burst } from '../components/Burst'
 import { PageIntro } from '../components/PageIntro'
 import { Reveal } from '../components/Reveal'
 import { challenges } from '../data/challenges'
-import { useAuth } from '../auth/AuthContext'
+import { useLive } from '../hooks/useLive'
 import { api } from '../services/api'
-import type { Language, Session } from '../services/types'
+import type { Language } from '../services/types'
 
 type Status = 'idle' | 'sending' | 'sent' | 'error'
 
-type TeamSession = Extract<Session, { role: 'team' }>
-
-/** Só equipes logadas podem enviar. */
-export function SubmitPage({
-  initialChallenge,
-  onNeedLogin,
-}: {
-  initialChallenge: string
-  onNeedLogin: () => void
-}) {
-  const { session } = useAuth()
-  if (session?.role === 'team') return <SubmitForm initialChallenge={initialChallenge} session={session} />
-  return (
-    <main>
-      <PageIntro
-        eyebrow="Área de submissão"
-        title="Submissão de código"
-        subtitle="Para enviar uma solução, entre com o nome da sua equipe e o código de acesso."
-      />
-      <div className="submission-card gate-card">
-        <p>
-          {session?.role === 'admin'
-            ? 'Você está logado como administrador. Para enviar código, entre como equipe.'
-            : 'Você precisa estar logado como equipe para enviar código.'}
-        </p>
-        <button className="primary-button" type="button" onClick={onNeedLogin}>
-          Entrar como equipe
-          <ArrowIcon />
-        </button>
-      </div>
-    </main>
-  )
-}
-
-function SubmitForm({ initialChallenge, session }: { initialChallenge: string; session: TeamSession }) {
+/** Envio público: sem login. A equipe é reconhecida pelo nome completo do líder. */
+export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
+  const teams = useLive(() => api.listPublicTeams())
+  const [teamId, setTeamId] = useState('')
+  const [leader, setLeader] = useState('')
   const [language, setLanguage] = useState<Language>('C')
   const [code, setCode] = useState('')
   const [fileName, setFileName] = useState('')
@@ -58,6 +28,7 @@ function SubmitForm({ initialChallenge, session }: { initialChallenge: string; s
   const successRef = useRef<HTMLDivElement>(null)
   const lineCount = Math.max(12, code.split('\n').length)
   const lines = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount])
+  const teamList = teams.data ?? []
 
   useEffect(() => {
     if (status === 'sent') successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -77,7 +48,7 @@ function SubmitForm({ initialChallenge, session }: { initialChallenge: string; s
     setStatus('sending')
     setErrorMessage('')
     try {
-      await api.submitSolution(session, { challengeId, language, code, fileName: fileName || undefined })
+      await api.submitSolution({ teamId, leader, challengeId, language, code, fileName: fileName || undefined })
       setStatus('sent')
       setBurst((value) => value + 1)
     } catch (error) {
@@ -93,25 +64,58 @@ function SubmitForm({ initialChallenge, session }: { initialChallenge: string; s
       <PageIntro
         eyebrow="Área de submissão"
         title="Submissão de código"
-        subtitle="Preencha os dados da equipe, selecione o desafio e envie sua melhor solução."
+        subtitle="Não precisa de login: escolha sua equipe, confirme o nome do líder, selecione o desafio e envie sua melhor solução."
       />
       <form className="submission-card" onSubmit={handleSubmit}>
+        {teams.error && (
+          <div className="error-message" role="alert">
+            <span>!</span>
+            {teams.error}
+          </div>
+        )}
         <Reveal delay={260}>
           <div className="form-heading">
             <span>01</span>
             <div>
               <h2>Dados da equipe</h2>
-              <p>Identifique os responsáveis por esta submissão.</p>
+              <p>Escolha sua equipe e confirme com o nome completo do líder.</p>
             </div>
           </div>
           <div className="form-grid">
             <label>
               <span>Equipe</span>
-              <input value={session.teamName} readOnly className="readonly" />
+              <div className="select-wrap">
+                <select
+                  name="teamId"
+                  required
+                  value={teamId}
+                  onChange={(event) => setTeamId(event.target.value)}
+                  disabled={teamList.length === 0}
+                >
+                  <option value="" disabled>
+                    {teams.data === null ? 'Carregando equipes…' : teamList.length === 0 ? 'Nenhuma equipe cadastrada' : 'Selecione sua equipe'}
+                  </option>
+                  {teamList.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+                </select>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
+              </div>
             </label>
             <label>
-              <span>Líder</span>
-              <input value={session.leader} readOnly className="readonly" />
+              <span>Nome completo do líder</span>
+              <input
+                required
+                name="leader"
+                value={leader}
+                onChange={(event) => setLeader(event.target.value)}
+                autoComplete="off"
+                placeholder="Como foi informado à organização"
+              />
             </label>
             <label className="full-field">
               <span>Selecionar desafio</span>

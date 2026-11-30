@@ -7,11 +7,9 @@ import type { Session } from '../services/types'
 import { SubmissionsPanel } from './admin/SubmissionsPanel'
 import { TeamsPanel } from './admin/TeamsPanel'
 
-type Admin = Extract<Session, { role: 'admin' }>
-
-export function AdminPage({ session }: { session: Admin }) {
+export function AdminPage({ session }: { session: Session }) {
   const [tab, setTab] = useState<'submissions' | 'teams'>('submissions')
-  const [demoInfo, setDemoInfo] = useState<{ name: string; accessCode: string }[] | null>(null)
+  const [demoInfo, setDemoInfo] = useState<{ name: string; leader: string }[] | null>(null)
   const teams = useLive(() => api.listTeams(session), [session.token])
   const subs = useLive(() => api.listSubmissions(session), [session.token])
 
@@ -72,7 +70,7 @@ export function AdminPage({ session }: { session: Admin }) {
       {isDemoMode && (
         <section className="panel demo-box">
           <h2>Modo demonstração</h2>
-          <p className="panel-sub">Sem backend configurado, os dados ficam só neste navegador. Use para testar o fluxo completo.</p>
+          <p className="panel-sub">Sem o Supabase configurado, os dados ficam só neste navegador. Use para testar o fluxo completo.</p>
           <div className="panel-actions">
             <button className="outline-button" type="button" onClick={() => setDemoInfo(demoTools.seed())}>
               Gerar dados de teste
@@ -89,7 +87,7 @@ export function AdminPage({ session }: { session: Admin }) {
             <ul className="demo-codes">
               {demoInfo.map((t) => (
                 <li key={t.name}>
-                  {t.name}: <code>{t.accessCode}</code>
+                  {t.name} — líder: <code>{t.leader}</code>
                 </li>
               ))}
             </ul>
