@@ -1,10 +1,11 @@
-import { createHttpApi } from './httpApi'
 import { localApi } from './localApi'
+import { createSupabaseApi } from './supabaseApi'
 import type { Api } from './types'
 
-const url = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
+const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim()
+const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim()
 
-/** true quando não há backend configurado (usa o localStorage do navegador). */
-export const isDemoMode = !url
+/** true quando o Supabase não está configurado (usa o localStorage do navegador). */
+export const isDemoMode = !url || !key
 
-export const api: Api = url ? createHttpApi(url) : localApi
+export const api: Api = url && key ? createSupabaseApi(url, key) : localApi

@@ -2,6 +2,9 @@ export type Language = 'C' | 'Java'
 
 export type Team = { id: string; name: string; leader: string; createdAt: string }
 
+/** O que o público vê de uma equipe (o nome do líder fica em segredo: é ele que identifica o envio). */
+export type PublicTeam = { id: string; name: string }
+
 export type Grade = {
   evaluatorId: string
   evaluatorName: string
@@ -22,17 +25,18 @@ export type Submission = {
   grades: Grade[] // uma nota por avaliador
 }
 
-/** A equipe NÃO é enviada: o backend a identifica pelo token da sessão. */
+/** Envio público, sem login: a equipe é reconhecida pelo nome completo do líder. */
 export type SubmissionPayload = {
+  teamId: string
+  leader: string
   challengeId: string
   language: Language
   code: string
   fileName?: string
 }
 
-export type Session =
-  | { role: 'team'; token: string; teamId: string; teamName: string; leader: string }
-  | { role: 'admin'; token: string; adminId: string; name: string }
+/** Só os avaliadores fazem login. */
+export type Session = { role: 'admin'; token: string; adminId: string; name: string; email: string }
 
 export type RankingChallenge = {
   challengeId: string
@@ -50,29 +54,27 @@ export type RankingEntry = {
   challenges: RankingChallenge[]
 }
 
-export type CreatedTeam = { team: Team; accessCode: string }
+export type TeamInput = { name: string; leader: string }
 
 export interface Api {
-  loginTeam(name: string, accessCode: string): Promise<Session>
-  loginAdmin(username: string, password: string): Promise<Session>
+  // Avaliadores
+  loginAdmin(email: string, password: string): Promise<Session>
+  /** Recupera a sessão salva (ou null se expirou / não é avaliador). */
+  restoreSession(): Promise<Session | null>
+  logout(): Promise<void>
 
-  /** Público — não exige login. */
+  // Público — não exige login
   getRanking(): Promise<RankingEntry[]>
+  listPublicTeams(): Promise<PublicTeam[]>
+  submitSolution(payload: SubmissionPayload): Promise<{ id: string }>
 
-  // Somente admin
+  // Somente avaliadores
   listTeams(session: Session): Promise<Team[]>
-  createTeam(session: Session, input: { name: string; leader: string }): Promise<CreatedTeam>
-  resetTeamCode(session: Session, teamId: string): Promise<{ accessCode: string }>
+  createTeam(session: Session, input: TeamInput): Promise<Team>
+  updateTeam(session: Session, teamId: string, input: TeamInput): Promise<Team>
   deleteTeam(session: Session, teamId: string): Promise<void>
   listSubmissions(session: Session): Promise<Submission[]>
-  saveGrade(
-    session: Session,
-    submissionId: string,
-    input: { score: number; comment: string },
-  ): Promise<Submission>
-
-  // Somente equipe
-  submitSolution(session: Session, payload: SubmissionPayload): Promise<{ id: string }>
+  saveGrade(session: Session, submissionId: string, input: { score: number; comment: string }): Promise<void>
 
   /** Avisa quando algo mudou (tempo real). Retorna a função para cancelar. */
   subscribe(listener: () => void): () => void
