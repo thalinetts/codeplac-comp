@@ -6,6 +6,7 @@ import { PageIntro } from '../components/PageIntro'
 import { Reveal } from '../components/Reveal'
 import { challenges } from '../data/challenges'
 import { useLive } from '../hooks/useLive'
+import { EXTENSIONS, MAX_FILE_BYTES, checkCode, languageFromFile } from '../lib/codeRules'
 import { api } from '../services/api'
 import type { Language } from '../services/types'
 
@@ -29,6 +30,19 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
   const lineCount = Math.max(12, code.split('\n').length)
   const lines = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount])
   const teamList = teams.data ?? []
+  const checks = useMemo(() => checkCode(language, code), [language, code])
+  const firstProblem = checks.find((c) => !c.ok)
+
+  function fail(message: string) {
+    setErrorMessage(message)
+    setStatus('error')
+  }
+
+  function chooseLanguage(next: Language) {
+    setLanguage(next)
+    // arquivo com extensão de outra linguagem deixa de valer
+    if (fileName && languageFromFile(fileName) !== next) setFileName('')
+  }
 
   useEffect(() => {
     if (status === 'sent') successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -36,15 +50,30 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
 
   function handleFile(file?: File) {
     if (!file) return
-    setFileName(file.name)
+    const fileLanguage = languageFromFile(file.name)
+    if (!fileLanguage) return fail('Envie apenas arquivos .c ou .java.')
+    if (file.size === 0) return fail('O arquivo está vazio.')
+    if (file.size > MAX_FILE_BYTES) return fail('O arquivo passou de 100 KB. Envie só o código-fonte da solução.')
     const reader = new FileReader()
-    reader.onload = () => setCode(String(reader.result ?? ''))
+    reader.onload = () => {
+      setCode(String(reader.result ?? ''))
+      setFileName(file.name)
+      setLanguage(fileLanguage) // a linguagem segue a extensão do arquivo
+      setErrorMessage('')
+      setStatus('idle')
+    }
+    reader.onerror = () => fail('Não foi possível ler o arquivo.')
     reader.readAsText(file)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (status === 'sending') return
+    if (!teamId) return fail('Selecione a sua equipe.')
+    if (firstProblem) return fail(firstProblem.message)
+    if (fileName && languageFromFile(fileName) !== language) {
+      return fail(`O arquivo ${fileName} não é ${EXTENSIONS[language]}. Troque o arquivo ou a linguagem.`)
+    }
     setStatus('sending')
     setErrorMessage('')
     try {
@@ -158,7 +187,7 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
                   key={item}
                   type="button"
                   className={language === item ? 'selected' : ''}
-                  onClick={() => setLanguage(item)}
+                  onClick={() => chooseLanguage(item)}
                 >
                   <span>{item === 'C' ? 'C' : 'J'}</span>
                   {item}
@@ -191,7 +220,10 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
                 <textarea
                   required
                   value={code}
-                  onChange={(event) => setCode(event.target.value)}
+                  onChange={(event) => {
+                    setCode(event.target.value)
+                    if (status === 'error' || status === 'sent') setStatus('idle')
+                  }}
                   spellCheck={false}
                   aria-label="Código-fonte"
                   placeholder={
@@ -203,6 +235,17 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
               </div>
             </div>
           </label>
+          {code.trim() && (
+            <ul className="code-checks" aria-label="Premissas do envio">
+              {checks.map((check) => (
+                <li key={check.id} className={check.ok ? 'ok' : 'bad'}>
+                  <span aria-hidden="true">{check.ok ? '✓' : '✕'}</span>
+                  {check.label}
+                  <span className="sr-only">{check.ok ? ' — ok' : ` — ${check.message}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <div
             className={`upload-zone ${dragging ? 'dragging' : ''} ${fileName ? 'has-file' : ''}`}
             role="button"
@@ -232,7 +275,10 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
               ref={fileInput}
               type="file"
               accept=".c,.java"
-              onChange={(event) => handleFile(event.target.files?.[0])}
+              onChange={(event) => {
+                handleFile(event.target.files?.[0])
+                event.target.value = '' // permite escolher o mesmo arquivo de novo
+              }}
             />
             <div className="upload-icon">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -248,7 +294,7 @@ export function SubmitPage({ initialChallenge }: { initialChallenge: string }) {
                   ? 'Arquivo carregado. Clique para substituir.'
                   : dragging
                     ? 'Solte o arquivo aqui'
-                    : 'Arraste ou clique para selecionar um .c ou .java'}
+                    : 'Arraste ou clique para selecionar um .c ou .java (até 100 KB)'}
               </p>
             </div>
             <span className="optional">Opcional</span>

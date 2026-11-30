@@ -5,6 +5,7 @@
  * As regras aqui imitam as do banco (supabase/migrations/).
  */
 import { challenges } from '../data/challenges'
+import { codeError } from '../lib/codeRules'
 import { MAX_SCORE, computeRanking } from './ranking'
 import type { Api, Grade, Session, Submission, Team } from './types'
 
@@ -123,8 +124,10 @@ export const localApi: Api = {
       )
     }
     if (!challenges.some((c) => c.id === payload.challengeId)) throw new Error('Desafio inválido.')
+    if (payload.language !== 'C' && payload.language !== 'Java') throw new Error('Linguagem inválida. Use C ou Java.')
     if (!payload.code.trim()) throw new Error('O código está vazio.')
-    if (payload.code.length > 100000) throw new Error('O código passou do limite de 100.000 caracteres.')
+    const problem = codeError(payload.language, payload.code)
+    if (problem) throw new Error(problem)
     const recent = db.submissions.some(
       (s) => s.teamId === team.id && Date.now() - new Date(s.submittedAt).getTime() < 10000,
     )

@@ -15,6 +15,8 @@ Não existe servidor intermediário: a segurança fica no banco, com **RLS** (Ro
 2. Abra **SQL Editor → New query**, cole todo o arquivo
    [`supabase/migrations/0001_codeplac_schema.sql`](supabase/migrations/0001_codeplac_schema.sql)
    e clique em **Run**. (Pode rodar de novo sem problema.)
+3. Faça o mesmo com [`supabase/migrations/0002_code_rules.sql`](supabase/migrations/0002_code_rules.sql)
+   (premissas do código enviado). Sempre rode as migrações em ordem.
 
 Isso cria:
 
@@ -78,6 +80,21 @@ e `avaliador2@demo.local / codeplac2`.
 3. Faça o deploy. Ao mudar variáveis, faça **Redeploy**: o Vite as embute no build.
 4. No Supabase, em **Authentication → URL Configuration**, coloque a URL da Vercel em
    **Site URL**.
+
+## Premissas do código enviado
+
+O envio só é aceito se o conteúdo for um código C ou Java de verdade. As regras ficam em
+`public.validate_code()` (banco, decide) e em `src/lib/codeRules.ts` (front, avisa na hora,
+com uma lista de conferência abaixo do editor). **Se mudar uma, mude a outra.**
+
+1. Só texto (sem caracteres de arquivo binário)
+2. De 20 caracteres úteis até 100.000 caracteres / 3.000 linhas
+3. Não pode ser só o modelo que aparece no editor
+4. A linguagem bate com o código (`#include` não passa como Java; `public class`/`System.out` não passa como C)
+5. C precisa de `main(`; Java precisa de uma classe com `static void main(`
+6. Chaves `{}` e parênteses `()` fechados (fora de comentários e strings)
+7. Sem comandos do sistema: `system`, `popen`, `fork`, `exec*`, `Runtime.getRuntime`, `ProcessBuilder`
+8. Arquivo opcional: só `.c` (C) ou `.java` (Java), até 100 KB; a linguagem segue a extensão
 
 ## Tempo real
 
